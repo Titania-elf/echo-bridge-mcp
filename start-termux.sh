@@ -57,6 +57,30 @@ echo "   回声之桥 · Echo Bridge MCP 一键启动 (Termux)"
 echo "============================================"
 echo ""
 
+# 掩码读取密钥：每输入/粘贴 1 个字符回显 * 号（支持退格删除，既防截屏又避免误以为没粘贴）
+read_secret() {
+    local __var="$1"
+    local __prompt="$2"
+    local __val=""
+    local __ch=""
+    printf '%s' "$__prompt"
+    while IFS= read -r -s -n 1 __ch; do
+        if [[ -z "$__ch" || "$__ch" == $'\r' || "$__ch" == $'\n' ]]; then
+            break
+        elif [[ "$__ch" == $'\177' || "$__ch" == $'\b' ]]; then
+            if [[ -n "$__val" ]]; then
+                __val="${__val%?}"
+                printf '\b \b'
+            fi
+        else
+            __val+="$__ch"
+            printf '*'
+        fi
+    done
+    printf '\n'
+    __val="$(printf '%s' "$__val" | tr -d '[:space:]')"
+    printf -v "$__var" '%s' "$__val"
+}
 # 1. 自动检查并安装依赖（Node.js / cloudflared）
 ensure_pkg() {
     local cmd="$1"
@@ -121,9 +145,7 @@ setup_github_wizard() {
         echo "   - Expiration（有效期）建议选 90 days（定期轮换更安全；有重要私有库也可用 Fine-grained token 仅授权单个仓库）"
         echo "   - 滑到页面最底部，点绿色按钮 [Generate token]，复制 ghp_ 开头的密钥"
         echo ""
-        read -r -s -p "④ 请粘贴 GitHub Token（防截屏已隐藏显示，粘贴后直接回车）：" gh_token
-        echo ""
-        gh_token="$(printf '%s' "$gh_token" | tr -d '[:space:]')"
+        read_secret gh_token "④ 请粘贴 GitHub Token（以 * 号显示防截屏，粘贴后回车）："
         if [[ -z "$gh_token" ]]; then
             echo "  未输入 Token，已跳过免密保存。"
             return 0
@@ -211,9 +233,7 @@ if [[ -z "$TUNNEL_MODE" ]]; then
             2)
                 TUNNEL_MODE="ngrok"
                 echo "  提示：登录 dashboard.ngrok.com 免费获取 Authtoken 和 1 个静态域名（如 xxx.ngrok-free.app）"
-                read -r -s -p "  请粘贴 NGROK_AUTHTOKEN（已隐藏显示，粘贴后回车）：" NGROK_AUTHTOKEN
-                echo ""
-                NGROK_AUTHTOKEN="$(printf '%s' "$NGROK_AUTHTOKEN" | tr -d '[:space:]')"
+                read_secret NGROK_AUTHTOKEN "  请粘贴 NGROK_AUTHTOKEN（以 * 号显示，粘贴后回车）："
                 read -r -p "  请粘贴你的静态域名（不含 https://）：" NGROK_DOMAIN
                 NGROK_DOMAIN="$(printf '%s' "$NGROK_DOMAIN" | tr -d '[:space:]')"
                 NGROK_DOMAIN="${NGROK_DOMAIN#https://}"; NGROK_DOMAIN="${NGROK_DOMAIN#http://}"; NGROK_DOMAIN="${NGROK_DOMAIN%/}"
@@ -222,9 +242,7 @@ if [[ -z "$TUNNEL_MODE" ]]; then
             3)
                 TUNNEL_MODE="cf-named"
                 echo "  提示：在 Cloudflare Zero Trust -> Tunnels 创建固定隧道并指向 http://127.0.0.1:$PORT"
-                read -r -s -p "  请粘贴 Cloudflare Tunnel Token（已隐藏显示，粘贴后回车）：" CF_TUNNEL_TOKEN
-                echo ""
-                CF_TUNNEL_TOKEN="$(printf '%s' "$CF_TUNNEL_TOKEN" | tr -d '[:space:]')"
+                read_secret CF_TUNNEL_TOKEN "  请粘贴 Cloudflare Tunnel Token（以 * 号显示，粘贴后回车）："
                 read -r -p "  请粘贴绑定的固定域名（如 https://mcp.example.com）：" CF_PUBLIC_URL
                 CF_PUBLIC_URL="$(printf '%s' "$CF_PUBLIC_URL" | tr -d '[:space:]')"
                 CF_PUBLIC_URL="${CF_PUBLIC_URL%/}"
