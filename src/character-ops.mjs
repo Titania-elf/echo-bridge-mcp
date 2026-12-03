@@ -296,6 +296,8 @@ export async function readCharacter(charactersDir, nameOrFile) {
         tags: data.tags,
         bound_worldbook: typeof data.extensions?.world === 'string' ? data.extensions.world : '',
         embedded_worldbook: data.character_book ? { name: data.character_book.name || '', entryCount: embeddedEntries } : null,
+        regex_scripts: Array.isArray(data.extensions?.regex_scripts) ? data.extensions.regex_scripts : [],
+        tavern_helper_scripts: readTavernHelperSettings(data.extensions).scripts,
         extensions: data.extensions || {},
     };
 }
@@ -492,4 +494,198 @@ export async function embedWorldbookIntoCharacter(worldsDir, charactersDir, { ch
         boundWorldbook: data.extensions.world || '',
         backedUp: true,
     };
+}
+
+function readTavernHelperSettings(extensions) {
+    const raw = extensions?.tavern_helper;
+    let obj = {};
+    if (Array.isArray(raw)) {
+        try { obj = Object.fromEntries(raw); } catch { obj = {}; }
+    } else if (isObject(raw)) {
+        obj = { ...raw };
+    }
+    return {
+        ...obj,
+        scripts: Array.isArray(obj.scripts) ? obj.scripts.map(item => (isObject(item) ? { ...item } : item)) : [],
+        variables: isObject(obj.variables) ? { ...obj.variables } : {},
+    };
+}
+
+function normalizeRegexScript(input = {}, existing = null) {
+    const base = isObject(existing) ? existing : {};
+    const placement = Array.isArray(input.placement)
+        ? input.placement.map(Number).filter(Number.isFinite)
+        : (Array.isArray(base.placement) ? base.placement : [2]);
+    return {
+        ...base,
+        id: String(input.id || base.id || crypto.randomUUID()),
+        scriptName: input.scriptName !== undefined ? String(input.scriptName) : (input.name !== undefined ? String(input.name) : String(base.scriptName || '')),
+        findRegex: input.findRegex !== undefined ? String(input.findRegex) : String(base.findRegex || ''),
+        replaceString: input.replaceString !== undefined ? String(input.replaceString) : String(base.replaceString || ''),
+        trimStrings: Array.isArray(input.trimStrings)
+            ? input.trimStrings.map(s => String(s))
+            : (Array.isArray(base.trimStrings) ? base.trimStrings : []),
+        placement: placement.length ? placement : [2],
+        disabled: input.disabled !== undefined ? Boolean(input.disabled) : (base.disabled !== undefined ? Boolean(base.disabled) : false),
+        markdownOnly: input.markdownOnly !== undefined ? Boolean(input.markdownOnly) : (base.markdownOnly !== undefined ? Boolean(base.markdownOnly) : true),
+        promptOnly: input.promptOnly !== undefined ? Boolean(input.promptOnly) : (base.promptOnly !== undefined ? Boolean(base.promptOnly) : false),
+        runOnEdit: input.runOnEdit !== undefined ? Boolean(input.runOnEdit) : (base.runOnEdit !== undefined ? Boolean(base.runOnEdit) : false),
+        substituteRegex: input.substituteRegex !== undefined ? Number(input.substituteRegex) || 0 : (base.substituteRegex !== undefined ? Number(base.substituteRegex) || 0 : 0),
+        minDepth: input.minDepth !== undefined ? (input.minDepth === null ? null : Number(input.minDepth)) : (base.minDepth !== undefined ? base.minDepth : null),
+        maxDepth: input.maxDepth !== undefined ? (input.maxDepth === null ? null : Number(input.maxDepth)) : (base.maxDepth !== undefined ? base.maxDepth : null),
+    };
+}
+
+function normalizeTavernHelperScript(input = {}, existing = null) {
+    const base = isObject(existing) ? existing : {};
+    const baseBtn = isObject(base.button) ? base.button : {};
+    const inBtn = isObject(input.button) ? input.button : {};
+    const buttons = Array.isArray(inBtn.buttons)
+        ? inBtn.buttons.map(b => ({ name: String(b?.name || ''), visible: b?.visible !== false }))
+        : (Array.isArray(baseBtn.buttons) ? baseBtn.buttons : []);
+    const baseExp = isObject(base.export_with) ? base.export_with : {};
+    const inExp = isObject(input.export_with) ? input.export_with : {};
+    return {
+        ...base,
+        type: 'script',
+        id: String(input.id || base.id || crypto.randomUUID()),
+        name: input.name !== undefined ? String(input.name) : String(base.name || ''),
+        content: input.content !== undefined ? String(input.content) : String(base.content || ''),
+        info: input.info !== undefined ? String(input.info) : String(base.info || ''),
+        enabled: input.enabled !== undefined ? Boolean(input.enabled) : (base.enabled !== undefined ? Boolean(base.enabled) : true),
+        button: {
+            enabled: inBtn.enabled !== undefined ? Boolean(inBtn.enabled) : (baseBtn.enabled !== undefined ? Boolean(baseBtn.enabled) : true),
+            buttons,
+        },
+        data: isObject(input.data) ? input.data : (isObject(base.data) ? base.data : {}),
+        export_with: {
+            data: inExp.data !== undefined ? Boolean(inExp.data) : (baseExp.data !== undefined ? Boolean(baseExp.data) : true),
+            button: inExp.button !== undefined ? Boolean(inExp.button) : (baseExp.button !== undefined ? Boolean(baseExp.button) : true),
+        },
+    };
+}
+
+export async function manageCharacterRegex(charactersDir, params = {}) {
+    const root = path.resolve(charactersDir);
+    const { filename, file, buffer, rawCard, data } = await readCharacterFile(root, params.character);
+    const action = String(params.action || 'list');
+    const list = Array.isArray(data.extensions?.regex_scripts) ? data.extensions.regex_scripts.map(item => ({ ...item })) : [];
+
+    if (action === 'list') {
+        return { filename, character: data.name, count: list.length, regex_scripts: list };
+    }
+
+    const matchIndex = () => {
+        const targetId = String(params.id || '').trim();
+        const targetName = String(params.target_name || params.scriptName || params.name || '').trim();
+        if (targetId) {
+            const byId = list.findIndex(item => String(item?.id || '') === targetId);
+            if (byId >= 0) return byId;
+        }
+        if (targetName) {
+            return list.findIndex(item => String(item?.scriptName || '') === targetName);
+        }
+        return -1;
+    };
+
+    let affected = null;
+    if (action === 'add') {
+        const script = normalizeRegexScript(params);
+        if (!script.scriptName) throw new Error('新增局部正则需要提供 scriptName。');
+        list.push(script);
+        affected = script;
+    } else if (action === 'update') {
+        const idx = matchIndex();
+        if (idx < 0) throw new Error('未找到匹配的局部正则条目（请检查 id 或 scriptName）。');
+        list[idx] = normalizeRegexScript(params, list[idx]);
+        affected = list[idx];
+    } else if (action === 'toggle') {
+        const idx = matchIndex();
+        if (idx < 0) throw new Error('未找到匹配的局部正则条目（请检查 id 或 scriptName）。');
+        const nextDisabled = params.disabled !== undefined
+            ? Boolean(params.disabled)
+            : (params.enabled !== undefined ? !Boolean(params.enabled) : !Boolean(list[idx].disabled));
+        list[idx] = { ...list[idx], disabled: nextDisabled };
+        affected = list[idx];
+    } else if (action === 'delete') {
+        const idx = matchIndex();
+        if (idx < 0) throw new Error('未找到匹配的局部正则条目（请检查 id 或 scriptName）。');
+        [affected] = list.splice(idx, 1);
+    } else {
+        throw new Error(`不支持的局部正则操作：${action}（仅支持 list / add / update / delete / toggle）`);
+    }
+
+    data.extensions = { ...(isObject(data.extensions) ? data.extensions : {}), regex_scripts: list };
+    const { v2, v3 } = buildDualSpecs(rawCard, data);
+    const nextBuffer = writeCardJsonToPng(buffer, v2, v3);
+    await writeCharacterAtomic(root, filename, file, nextBuffer, buffer);
+    return { ok: true, action, filename, backedUp: true, count: list.length, item: affected };
+}
+
+export async function manageCharacterScripts(charactersDir, params = {}) {
+    const root = path.resolve(charactersDir);
+    const { filename, file, buffer, rawCard, data } = await readCharacterFile(root, params.character);
+    const action = String(params.action || 'list');
+    const helper = readTavernHelperSettings(data.extensions);
+    const scripts = helper.scripts;
+
+    if (action === 'list') {
+        return { filename, character: data.name, count: scripts.length, scripts };
+    }
+
+    const locateScript = () => {
+        const targetId = String(params.id || '').trim();
+        const targetName = String(params.target_name || params.name || '').trim();
+        for (let i = 0; i < scripts.length; i++) {
+            const node = scripts[i];
+            if (!isObject(node)) continue;
+            if (node.type === 'folder' && Array.isArray(node.scripts)) {
+                for (let j = 0; j < node.scripts.length; j++) {
+                    const child = node.scripts[j];
+                    if ((targetId && String(child?.id || '') === targetId) || (targetName && String(child?.name || '') === targetName)) {
+                        return { list: node.scripts, index: j, folderName: node.name || '' };
+                    }
+                }
+            } else if ((targetId && String(node.id || '') === targetId) || (targetName && String(node.name || '') === targetName)) {
+                return { list: scripts, index: i, folderName: '' };
+            }
+        }
+        return null;
+    };
+
+    let affected = null;
+    if (action === 'add') {
+        const script = normalizeTavernHelperScript(params);
+        if (!script.name) throw new Error('新增酒馆助手局部脚本需要提供 name。');
+        scripts.push(script);
+        affected = script;
+    } else if (action === 'update') {
+        const found = locateScript();
+        if (!found) throw new Error('未找到匹配的酒馆助手局部脚本（请检查 id 或 name）。');
+        found.list[found.index] = normalizeTavernHelperScript(params, found.list[found.index]);
+        affected = found.list[found.index];
+    } else if (action === 'toggle') {
+        const found = locateScript();
+        if (!found) throw new Error('未找到匹配的酒馆助手局部脚本（请检查 id 或 name）。');
+        const nextEnabled = params.enabled !== undefined
+            ? Boolean(params.enabled)
+            : (params.disabled !== undefined ? !Boolean(params.disabled) : !Boolean(found.list[found.index].enabled));
+        found.list[found.index] = { ...found.list[found.index], enabled: nextEnabled };
+        affected = found.list[found.index];
+    } else if (action === 'delete') {
+        const found = locateScript();
+        if (!found) throw new Error('未找到匹配的酒馆助手局部脚本（请检查 id 或 name）。');
+        [affected] = found.list.splice(found.index, 1);
+    } else {
+        throw new Error(`不支持的酒馆助手脚本操作：${action}（仅支持 list / add / update / delete / toggle）`);
+    }
+
+    data.extensions = {
+        ...(isObject(data.extensions) ? data.extensions : {}),
+        tavern_helper: { ...helper, scripts },
+    };
+    const { v2, v3 } = buildDualSpecs(rawCard, data);
+    const nextBuffer = writeCardJsonToPng(buffer, v2, v3);
+    await writeCharacterAtomic(root, filename, file, nextBuffer, buffer);
+    return { ok: true, action, filename, backedUp: true, count: scripts.length, item: affected };
 }

@@ -44,6 +44,8 @@ import {
     updateCharacter,
     manageGreetings,
     embedWorldbookIntoCharacter,
+    manageCharacterRegex,
+    manageCharacterScripts,
 } from './character-ops.mjs';
 import {
     prepareOrganization,
@@ -123,7 +125,7 @@ export async function executeTool(ctx, name, args = {}) {
         case 'create_worldbook': return createWorldbook(worldsDir, args.book);
         case 'create_folder': return createFolder(worldsDir, args.book, args.name, args.parent_path || '');
         case 'create_entry': return createEntry(worldsDir, args.book, args);
-        case 'update_entry': return updateEntry(worldsDir, args.book, args.uid, args);
+        case 'update_entry': return updateEntry(worldsDir, args.book, args);
         case 'delete_entry': return deleteEntry(worldsDir, args.book, args.uid);
         case 'prepare_organization': return prepareOrganization(worldsDir, args.book, args);
         case 'apply_organization_batch': return applyOrganizationBatch(worldsDir, args.book, args);
@@ -136,6 +138,8 @@ export async function executeTool(ctx, name, args = {}) {
         case 'update_character': return updateCharacter(charactersDir, args);
         case 'manage_greetings': return manageGreetings(charactersDir, args);
         case 'embed_worldbook_into_character': return embedWorldbookIntoCharacter(worldsDir, charactersDir, args);
+        case 'manage_character_regex': return manageCharacterRegex(charactersDir, args);
+        case 'manage_character_scripts': return manageCharacterScripts(charactersDir, args);
 
         default:
             throw new Error(`未知工具：${name}`);

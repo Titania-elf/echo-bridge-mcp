@@ -103,12 +103,12 @@ test('preset & theme structured tools read, update, and snapshot safely', async 
     assert.match(theme.custom_css, /#d4af72/);
 });
 
-test('MCP HTTP JSON-RPC exposes 24 (creator), 33 (dev), and 34 (full) tools', async () => {
+test('MCP HTTP JSON-RPC exposes 26 (creator), 35 (dev), and 36 (full) tools', async () => {
     const root = await makeFixture();
-    assert.equal(getTools({ mode: 'creator' }).length, 24);
-    assert.equal(getTools({ mode: 'dev' }).length, 33);
-    assert.equal(getTools({ mode: 'full' }).length, 34);
-    assert.equal(getTools({ allowShell: true }).length, 34);
+    assert.equal(getTools({ mode: 'creator' }).length, 26);
+    assert.equal(getTools({ mode: 'dev' }).length, 35);
+    assert.equal(getTools({ mode: 'full' }).length, 36);
+    assert.equal(getTools({ allowShell: true }).length, 36);
 
     const server = createMcpServer({ stRoot: root, secret: 'testsec', allowShell: false });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -121,7 +121,7 @@ test('MCP HTTP JSON-RPC exposes 24 (creator), 33 (dev), and 34 (full) tools', as
         });
         assert.equal(res.status, 200);
         const json = await res.json();
-        assert.equal(json.result.tools.length, 33);
+        assert.equal(json.result.tools.length, 35);
     } finally {
         server.close();
     }
@@ -152,4 +152,105 @@ test('character card read/update supports extensions_patch (e.g. tavern_helper &
     const card = await executeTool(ctx, 'read_character', { character: 'HelperHero' });
     assert.equal(card.extensions.tavern_helper.scripts[0].name, 'status-bar');
     assert.equal(card.extensions.regex_scripts[0].scriptName, 'hide-tag');
+});
+
+test('manage_character_regex & manage_character_scripts CRUD with defaults, V2/V3 PNG sync, and extension preservation', async () => {
+    const root = await makeFixture();
+    const ctx = { ...resolveStUserDirs(root), mode: 'creator' };
+
+    await executeTool(ctx, 'create_character', { name: 'StatusHero', description: 'Card with regex & scripts', worldbook: 'MainLore' });
+
+    // Regex CRUD
+    const addedRx = await executeTool(ctx, 'manage_character_regex', {
+        character: 'StatusHero',
+        action: 'add',
+        scriptName: '状态栏渲染',
+        findRegex: '/<status>([\\s\\S]*?)<\\/status>/g',
+        replaceString: '<div class="status">$1</div>',
+    });
+    assert.equal(addedRx.ok, true);
+    assert.ok(addedRx.item.id);
+    assert.deepEqual(addedRx.item.trimStrings, []);
+    assert.deepEqual(addedRx.item.placement, [2]);
+    assert.equal(addedRx.item.disabled, false);
+    assert.equal(addedRx.item.markdownOnly, true);
+    assert.equal(addedRx.item.promptOnly, false);
+    assert.equal(addedRx.item.runOnEdit, false);
+    assert.equal(addedRx.item.substituteRegex, 0);
+    assert.equal(addedRx.item.minDepth, null);
+    assert.equal(addedRx.item.maxDepth, null);
+
+    const toggledRx = await executeTool(ctx, 'manage_character_regex', { character: 'StatusHero', action: 'toggle', scriptName: '状态栏渲染' });
+    assert.equal(toggledRx.item.disabled, true);
+
+    // TavernHelper Script CRUD (also preserve existing variables & extensions.world)
+    await executeTool(ctx, 'update_character', {
+        character: 'StatusHero',
+        extensions_patch: { tavern_helper: { scripts: [], variables: { hp: 100 } } },
+    });
+    const addedSc = await executeTool(ctx, 'manage_character_scripts', {
+        character: 'StatusHero',
+        action: 'add',
+        name: '状态栏交互脚本',
+        content: 'console.log("status ready");',
+    });
+    assert.equal(addedSc.ok, true);
+    assert.equal(addedSc.item.type, 'script');
+    assert.equal(addedSc.item.enabled, true);
+    assert.deepEqual(addedSc.item.button, { enabled: true, buttons: [] });
+    assert.deepEqual(addedSc.item.export_with, { data: true, button: true });
+
+    await executeTool(ctx, 'manage_character_scripts', {
+        character: 'StatusHero',
+        action: 'update',
+        id: addedSc.item.id,
+        content: 'console.log("updated");',
+        enabled: false,
+    });
+
+    const card = await executeTool(ctx, 'read_character', { character: 'StatusHero' });
+    assert.equal(card.bound_worldbook, 'MainLore');
+    assert.equal(card.regex_scripts.length, 1);
+    assert.equal(card.regex_scripts[0].disabled, true);
+    assert.equal(card.tavern_helper_scripts.length, 1);
+    assert.equal(card.tavern_helper_scripts[0].content, 'console.log("updated");');
+    assert.equal(card.tavern_helper_scripts[0].enabled, false);
+    assert.equal(card.extensions.tavern_helper.variables.hp, 100);
+
+    // Delete both
+    await executeTool(ctx, 'manage_character_regex', { character: 'StatusHero', action: 'delete', id: addedRx.item.id });
+    await executeTool(ctx, 'manage_character_scripts', { character: 'StatusHero', action: 'delete', name: '状态栏交互脚本' });
+    const afterDel = await executeTool(ctx, 'read_character', { character: 'StatusHero' });
+    assert.equal(afterDel.regex_scripts.length, 0);
+    assert.equal(afterDel.tavern_helper_scripts.length, 0);
+    assert.equal(afterDel.bound_worldbook, 'MainLore');
+});
+
+test('worldbook update_entry works with both numeric and string uid', async () => {
+    const root = await makeFixture();
+    const ctx = { ...resolveStUserDirs(root), mode: 'creator' };
+
+    await executeTool(ctx, 'create_worldbook', { book: 'DemoBook' });
+    const created = await executeTool(ctx, 'create_entry', {
+        book: 'DemoBook',
+        title: '旧城钟楼',
+        content: '初始描述',
+        mode: 'green',
+        keys: ['钟楼'],
+    });
+    const updNum = await executeTool(ctx, 'update_entry', {
+        book: 'DemoBook',
+        uid: Number(created.uid),
+        content: '更新后的数字UID描述',
+    });
+    assert.equal(updNum.title, '旧城钟楼');
+
+    const updStr = await executeTool(ctx, 'update_entry', {
+        book: 'DemoBook',
+        uid: String(created.uid),
+        title: '旧城钟楼（已修）',
+        mode: 'blue',
+    });
+    assert.equal(updStr.title, '旧城钟楼（已修）');
+    assert.equal(updStr.mode, 'blue');
 });
