@@ -62,6 +62,8 @@ cd ~/echo-bridge-mcp && bash start-termux.sh
 - `echo-bridge --config`：重新选择隧道或切换权限模式
 - `echo-bridge --mode creator` / `--mode dev` / `--mode full`：本次临时切换权限模式
 - `echo-bridge --github`：打开纯复制粘贴的 GitHub 免密推送配置向导（支持自动填好权限的 HTTPS Token 或一键生成 SSH 公钥）
+- `echo-bridge --update`：一键拉取最新版本（无需手动 `cd` 和 `git pull`）
+- `echo-bridge --help`：在 Termux 里直接查看全部快捷命令速查表
 - `echo-bridge --reset`：重新选择酒馆根目录与全部配置
 
 > **手机端用网页 AI 推送 GitHub 提示**：首次启动选择开发者/全权限模式时会自动询问是否配置 GitHub；也可以随时输入 `echo-bridge --github`，按提示点开预填好权限的链接复制 Token 粘贴即可完成免密配置。

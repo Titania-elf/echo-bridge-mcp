@@ -13,6 +13,8 @@ CLI_ROOT=""
 ALLOW_SHELL_CLI=0
 CLI_MODE=""
 SETUP_GITHUB_ONLY=0
+SHOW_HELP=0
+DO_UPDATE=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -32,17 +34,25 @@ while [[ $# -gt 0 ]]; do
             PORT="${2:-3789}"
             shift 2
             ;;
-        --reset)
+        --reset|reset)
             RESET_CONFIG=1
             RECONFIG_TUNNEL=1
             shift
             ;;
-        --tunnel|--config)
+        --tunnel|--config|config)
             RECONFIG_TUNNEL=1
             shift
             ;;
-        --github)
+        --github|github)
             SETUP_GITHUB_ONLY=1
+            shift
+            ;;
+        --update|update)
+            DO_UPDATE=1
+            shift
+            ;;
+        --help|-h|help)
+            SHOW_HELP=1
             shift
             ;;
         *)
@@ -52,8 +62,86 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo ""
+print_commands_cheatsheet() {
+    echo "--------------------------------------------"
+    echo "  常用快捷命令（在 Termux 任意位置直接输入）："
+    echo "    echo-bridge             直接启动回声之桥"
+    echo "    echo-bridge --config    切换公网隧道 / 切换三档权限模式"
+    echo "    echo-bridge --github    打开 GitHub 免密推送一键向导"
+    echo "    echo-bridge --update    一键更新到最新版本"
+    echo "    echo-bridge --reset     重新选择酒馆目录与全部配置"
+    echo "    echo-bridge --help      查看本命令速查表"
+    echo "  （不带 -- 也可以，例如直接输：echo-bridge update）"
+    echo "--------------------------------------------"
+}
+
+if [[ "$SHOW_HELP" -eq 1 ]]; then
+    echo ""
+    echo "回声之桥 · Echo Bridge MCP 快捷命令速查"
+    print_commands_cheatsheet
+    echo "  临时指定模式：echo-bridge --mode creator | dev | full"
+    echo ""
+    exit 0
+fi
+
+if [[ "$DO_UPDATE" -eq 1 ]]; then
+    echo ""
+    echo "[回声之桥] 正在拉取最新版本 …"
+    if ! command -v git >/dev/null 2>&1; then
+        echo "错误：未检测到 git，请先运行 pkg install -y git。"
+        exit 1
+    fi
+    if git -C "$SCRIPT_DIR" pull --ff-only; then
+        chmod +x "$SCRIPT_DIR/start-termux.sh" 2>/dev/null || true
+        echo "✓ 更新完成！直接输入 echo-bridge 即可启动最新版。"
+    else
+        echo "⚠ 自动更新失败，请检查网络连接或本地是否有未提交修改。"
+        exit 1
+    fi
+    echo ""
+    exit 0
+fi
 echo "============================================"
 echo "   回声之桥 · Echo Bridge MCP 一键启动 (Termux)"
+print_commands_cheatsheet() {
+    echo "--------------------------------------------"
+    echo "  常用快捷命令（在 Termux 任意位置直接输入）："
+    echo "    echo-bridge             直接启动回声之桥"
+    echo "    echo-bridge --config    切换公网隧道 / 切换三档权限模式"
+    echo "    echo-bridge --github    打开 GitHub 免密推送一键向导"
+    echo "    echo-bridge --update    一键更新到最新版本"
+    echo "    echo-bridge --reset     重新选择酒馆目录与全部配置"
+    echo "    echo-bridge --help      查看本命令速查表"
+    echo "  （不带 -- 也可以，例如直接输：echo-bridge update）"
+    echo "--------------------------------------------"
+}
+
+if [[ "$SHOW_HELP" -eq 1 ]]; then
+    echo ""
+    echo "回声之桥 · Echo Bridge MCP 快捷命令速查"
+    print_commands_cheatsheet
+    echo "  临时指定模式：echo-bridge --mode creator | dev | full"
+    echo ""
+    exit 0
+fi
+
+if [[ "$DO_UPDATE" -eq 1 ]]; then
+    echo ""
+    echo "[回声之桥] 正在拉取最新版本 …"
+    if ! command -v git >/dev/null 2>&1; then
+        echo "错误：未检测到 git，请先运行 pkg install -y git。"
+        exit 1
+    fi
+    if git -C "$SCRIPT_DIR" pull --ff-only; then
+        chmod +x "$SCRIPT_DIR/start-termux.sh" 2>/dev/null || true
+        echo "✓ 更新完成！直接输入 echo-bridge 即可启动最新版。"
+    else
+        echo "⚠ 自动更新失败，请检查网络连接或本地是否有未提交修改。"
+        exit 1
+    fi
+    echo ""
+    exit 0
+fi
 echo "============================================"
 echo ""
 
@@ -103,9 +191,87 @@ ensure_pkg node nodejs
 setup_github_wizard() {
     ensure_pkg git git
     echo ""
-    echo "============================================"
+    print_commands_cheatsheet() {
+    echo "--------------------------------------------"
+    echo "  常用快捷命令（在 Termux 任意位置直接输入）："
+    echo "    echo-bridge             直接启动回声之桥"
+    echo "    echo-bridge --config    切换公网隧道 / 切换三档权限模式"
+    echo "    echo-bridge --github    打开 GitHub 免密推送一键向导"
+    echo "    echo-bridge --update    一键更新到最新版本"
+    echo "    echo-bridge --reset     重新选择酒馆目录与全部配置"
+    echo "    echo-bridge --help      查看本命令速查表"
+    echo "  （不带 -- 也可以，例如直接输：echo-bridge update）"
+    echo "--------------------------------------------"
+}
+
+if [[ "$SHOW_HELP" -eq 1 ]]; then
+    echo ""
+    echo "回声之桥 · Echo Bridge MCP 快捷命令速查"
+    print_commands_cheatsheet
+    echo "  临时指定模式：echo-bridge --mode creator | dev | full"
+    echo ""
+    exit 0
+fi
+
+if [[ "$DO_UPDATE" -eq 1 ]]; then
+    echo ""
+    echo "[回声之桥] 正在拉取最新版本 …"
+    if ! command -v git >/dev/null 2>&1; then
+        echo "错误：未检测到 git，请先运行 pkg install -y git。"
+        exit 1
+    fi
+    if git -C "$SCRIPT_DIR" pull --ff-only; then
+        chmod +x "$SCRIPT_DIR/start-termux.sh" 2>/dev/null || true
+        echo "✓ 更新完成！直接输入 echo-bridge 即可启动最新版。"
+    else
+        echo "⚠ 自动更新失败，请检查网络连接或本地是否有未提交修改。"
+        exit 1
+    fi
+    echo ""
+    exit 0
+fi
+echo "============================================"
     echo "   GitHub 免密推送一键配置（纯复制粘贴向导）"
-    echo "============================================"
+    print_commands_cheatsheet() {
+    echo "--------------------------------------------"
+    echo "  常用快捷命令（在 Termux 任意位置直接输入）："
+    echo "    echo-bridge             直接启动回声之桥"
+    echo "    echo-bridge --config    切换公网隧道 / 切换三档权限模式"
+    echo "    echo-bridge --github    打开 GitHub 免密推送一键向导"
+    echo "    echo-bridge --update    一键更新到最新版本"
+    echo "    echo-bridge --reset     重新选择酒馆目录与全部配置"
+    echo "    echo-bridge --help      查看本命令速查表"
+    echo "  （不带 -- 也可以，例如直接输：echo-bridge update）"
+    echo "--------------------------------------------"
+}
+
+if [[ "$SHOW_HELP" -eq 1 ]]; then
+    echo ""
+    echo "回声之桥 · Echo Bridge MCP 快捷命令速查"
+    print_commands_cheatsheet
+    echo "  临时指定模式：echo-bridge --mode creator | dev | full"
+    echo ""
+    exit 0
+fi
+
+if [[ "$DO_UPDATE" -eq 1 ]]; then
+    echo ""
+    echo "[回声之桥] 正在拉取最新版本 …"
+    if ! command -v git >/dev/null 2>&1; then
+        echo "错误：未检测到 git，请先运行 pkg install -y git。"
+        exit 1
+    fi
+    if git -C "$SCRIPT_DIR" pull --ff-only; then
+        chmod +x "$SCRIPT_DIR/start-termux.sh" 2>/dev/null || true
+        echo "✓ 更新完成！直接输入 echo-bridge 即可启动最新版。"
+    else
+        echo "⚠ 自动更新失败，请检查网络连接或本地是否有未提交修改。"
+        exit 1
+    fi
+    echo ""
+    exit 0
+fi
+echo "============================================"
     echo "配置后，网页端 AI 就能直接帮你把搓好的插件提交并推送到你的 GitHub 仓库。"
     echo ""
     echo "请选择配置方式："
@@ -449,7 +615,46 @@ print_ready_banner() {
         COPIED_TIP="（长按上方链接复制即可）"
     fi
     echo ""
-    echo "============================================"
+    print_commands_cheatsheet() {
+    echo "--------------------------------------------"
+    echo "  常用快捷命令（在 Termux 任意位置直接输入）："
+    echo "    echo-bridge             直接启动回声之桥"
+    echo "    echo-bridge --config    切换公网隧道 / 切换三档权限模式"
+    echo "    echo-bridge --github    打开 GitHub 免密推送一键向导"
+    echo "    echo-bridge --update    一键更新到最新版本"
+    echo "    echo-bridge --reset     重新选择酒馆目录与全部配置"
+    echo "    echo-bridge --help      查看本命令速查表"
+    echo "  （不带 -- 也可以，例如直接输：echo-bridge update）"
+    echo "--------------------------------------------"
+}
+
+if [[ "$SHOW_HELP" -eq 1 ]]; then
+    echo ""
+    echo "回声之桥 · Echo Bridge MCP 快捷命令速查"
+    print_commands_cheatsheet
+    echo "  临时指定模式：echo-bridge --mode creator | dev | full"
+    echo ""
+    exit 0
+fi
+
+if [[ "$DO_UPDATE" -eq 1 ]]; then
+    echo ""
+    echo "[回声之桥] 正在拉取最新版本 …"
+    if ! command -v git >/dev/null 2>&1; then
+        echo "错误：未检测到 git，请先运行 pkg install -y git。"
+        exit 1
+    fi
+    if git -C "$SCRIPT_DIR" pull --ff-only; then
+        chmod +x "$SCRIPT_DIR/start-termux.sh" 2>/dev/null || true
+        echo "✓ 更新完成！直接输入 echo-bridge 即可启动最新版。"
+    else
+        echo "⚠ 自动更新失败，请检查网络连接或本地是否有未提交修改。"
+        exit 1
+    fi
+    echo ""
+    exit 0
+fi
+echo "============================================"
     echo "  ✓ 启动成功！复制下面完整地址填到 AI 客户端："
     echo ""
     echo "  $full"
@@ -463,10 +668,49 @@ print_ready_banner() {
     fi
     echo "--------------------------------------------"
     if [[ "$SHORTCUT_INSTALLED" -eq 1 ]]; then
-        echo "  ★ 常用命令：echo-bridge | 改隧道/权限：echo-bridge --config | 配 GitHub：echo-bridge --github"
+        print_commands_cheatsheet
     fi
     echo "  ★ 保持此窗口运行；按 Ctrl+C 可随时停止"
-    echo "============================================"
+    print_commands_cheatsheet() {
+    echo "--------------------------------------------"
+    echo "  常用快捷命令（在 Termux 任意位置直接输入）："
+    echo "    echo-bridge             直接启动回声之桥"
+    echo "    echo-bridge --config    切换公网隧道 / 切换三档权限模式"
+    echo "    echo-bridge --github    打开 GitHub 免密推送一键向导"
+    echo "    echo-bridge --update    一键更新到最新版本"
+    echo "    echo-bridge --reset     重新选择酒馆目录与全部配置"
+    echo "    echo-bridge --help      查看本命令速查表"
+    echo "  （不带 -- 也可以，例如直接输：echo-bridge update）"
+    echo "--------------------------------------------"
+}
+
+if [[ "$SHOW_HELP" -eq 1 ]]; then
+    echo ""
+    echo "回声之桥 · Echo Bridge MCP 快捷命令速查"
+    print_commands_cheatsheet
+    echo "  临时指定模式：echo-bridge --mode creator | dev | full"
+    echo ""
+    exit 0
+fi
+
+if [[ "$DO_UPDATE" -eq 1 ]]; then
+    echo ""
+    echo "[回声之桥] 正在拉取最新版本 …"
+    if ! command -v git >/dev/null 2>&1; then
+        echo "错误：未检测到 git，请先运行 pkg install -y git。"
+        exit 1
+    fi
+    if git -C "$SCRIPT_DIR" pull --ff-only; then
+        chmod +x "$SCRIPT_DIR/start-termux.sh" 2>/dev/null || true
+        echo "✓ 更新完成！直接输入 echo-bridge 即可启动最新版。"
+    else
+        echo "⚠ 自动更新失败，请检查网络连接或本地是否有未提交修改。"
+        exit 1
+    fi
+    echo ""
+    exit 0
+fi
+echo "============================================"
     echo ""
 }
 
