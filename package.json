@@ -1,0 +1,15 @@
+{
+  "name": "echo-bridge-mcp",
+  "version": "1.0.0",
+  "description": "回声之桥（Echo Bridge MCP） — 面向 SillyTavern 的零依赖全栈 Agent MCP（源码工程、插件开发、预设/美化、世界书、角色卡，支持 Termux 固定域名一键启动）",
+  "type": "module",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}

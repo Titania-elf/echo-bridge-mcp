@@ -1,0 +1,6 @@
+.mcp-secret
+.mcp-tunnel.env
+.st-root
+.echo-snapshots/
+node_modules/
+*.log
