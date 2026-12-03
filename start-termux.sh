@@ -15,6 +15,8 @@ CLI_MODE=""
 SETUP_GITHUB_ONLY=0
 SHOW_HELP=0
 DO_UPDATE=0
+DIRECT_START=0
+HAS_ARGS=$#
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -51,6 +53,10 @@ while [[ $# -gt 0 ]]; do
             DO_UPDATE=1
             shift
             ;;
+        --start|start)
+            DIRECT_START=1
+            shift
+            ;;
         --help|-h|help)
             SHOW_HELP=1
             shift
@@ -83,22 +89,26 @@ if [[ "$SHOW_HELP" -eq 1 ]]; then
     exit 0
 fi
 
-if [[ "$DO_UPDATE" -eq 1 ]]; then
+do_self_update() {
     echo ""
     echo "[回声之桥] 正在拉取最新版本 …"
     if ! command -v git >/dev/null 2>&1; then
         echo "错误：未检测到 git，请先运行 pkg install -y git。"
-        exit 1
+        return 1
     fi
     if git -C "$SCRIPT_DIR" pull --ff-only; then
         chmod +x "$SCRIPT_DIR/start-termux.sh" 2>/dev/null || true
-        echo "✓ 更新完成！直接输入 echo-bridge 即可启动最新版。"
+        echo "✓ 更新完成！"
+        return 0
     else
         echo "⚠ 自动更新失败，请检查网络连接或本地是否有未提交修改。"
-        exit 1
+        return 1
     fi
-    echo ""
-    exit 0
+}
+
+if [[ "$DO_UPDATE" -eq 1 ]]; then
+    do_self_update
+    exit $?
 fi
 echo ""
 echo "============================================"
@@ -250,6 +260,82 @@ setup_github_wizard() {
 if [[ "$SETUP_GITHUB_ONLY" -eq 1 ]]; then
     setup_github_wizard
     exit 0
+fi
+
+# 无参数且已完成首次配置时，显示交互式数字功能菜单（按数字键操作，零记忆成本）
+show_main_menu() {
+    while true; do
+        local cur_root="(未配置)"
+        local cur_tunnel="(未配置)"
+        local cur_mode="dev"
+        [[ -f "$CONFIG_FILE" ]] && cur_root="$(tr -d '\r\n' < "$CONFIG_FILE")"
+        if [[ -f "$TUNNEL_CONFIG_FILE" ]]; then
+            # shellcheck disable=SC1090
+            source "$TUNNEL_CONFIG_FILE"
+            case "${TUNNEL_MODE:-}" in
+                ngrok) cur_tunnel="ngrok (${NGROK_DOMAIN:-静态域名})" ;;
+                cf-named) cur_tunnel="Cloudflare 固定隧道 (${CF_PUBLIC_URL:-})" ;;
+                cf-quick) cur_tunnel="Cloudflare 临时隧道" ;;
+                *) cur_tunnel="(未配置)" ;;
+            esac
+            cur_mode="${ECHO_MODE:-dev}"
+        fi
+        local mode_cn="开发者模式 (dev)"
+        [[ "$cur_mode" == "creator" ]] && mode_cn="创作模式 (creator)"
+        [[ "$cur_mode" == "full" ]] && mode_cn="全权限模式 (full)"
+
+        echo ""
+        echo "============================================"
+        echo "       回声之桥 · Echo Bridge 控制台"
+        echo "============================================"
+        echo "  酒馆目录 : $cur_root"
+        echo "  公网隧道 : $cur_tunnel"
+        echo "  权限模式 : $mode_cn"
+        echo "--------------------------------------------"
+        echo "  1. 启动回声之桥服务（直接回车默认启动）"
+        echo "  2. 切换公网隧道 / 切换三档权限模式"
+        echo "  3. 配置 GitHub 免密推送向导"
+        echo "  4. 一键更新到最新版本"
+        echo "  5. 重新选择酒馆目录（重置全部配置）"
+        echo "  0. 退出"
+        echo "--------------------------------------------"
+        read -r -p "请输入编号 [0-5]（默认 1）：" menu_choice
+        menu_choice="${menu_choice:-1}"
+        case "$menu_choice" in
+            1)
+                return 0
+                ;;
+            2)
+                RECONFIG_TUNNEL=1
+                return 0
+                ;;
+            3)
+                setup_github_wizard
+                ;;
+            4)
+                if do_self_update; then
+                    echo "  正在重新加载最新版控制台 …"
+                    exec bash "$SCRIPT_DIR/start-termux.sh"
+                fi
+                ;;
+            5)
+                RESET_CONFIG=1
+                RECONFIG_TUNNEL=1
+                return 0
+                ;;
+            0)
+                echo "已退出回声之桥。"
+                exit 0
+                ;;
+            *)
+                echo "输入无效，请输入 0 到 5 之间的数字。"
+                ;;
+        esac
+    done
+}
+
+if [[ "$HAS_ARGS" -eq 0 && "$DIRECT_START" -eq 0 && -t 0 && -f "$TUNNEL_CONFIG_FILE" && -f "$CONFIG_FILE" ]]; then
+    show_main_menu
 fi
 
 # 读取或引导配置三档隧道模式（保存在 .mcp-tunnel.env）
