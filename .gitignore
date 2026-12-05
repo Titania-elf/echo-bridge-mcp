@@ -4,3 +4,5 @@
 .echo-snapshots/
 node_modules/
 *.log
+.bin/
+.mcp-win.json
