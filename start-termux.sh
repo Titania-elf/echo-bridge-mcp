@@ -423,11 +423,51 @@ EOF
     fi
 fi
 
-if [[ "$TUNNEL_MODE" == "ngrok" ]]; then
-    if ! command -v ngrok >/dev/null 2>&1; then
-        echo "错误：未检测到 ngrok 命令。请先安装 ngrok（或运行 echo-bridge --config 切换回 Cloudflare 隧道）。"
+ensure_ngrok() {
+    if command -v ngrok >/dev/null 2>&1; then
+        return 0
+    fi
+    if [[ -x "$SCRIPT_DIR/.bin/ngrok" ]]; then
+        export PATH="$SCRIPT_DIR/.bin:$PATH"
+        return 0
+    fi
+    ensure_pkg curl curl
+    ensure_pkg tar tar
+    local arch_raw arch_tag url target_dir tmp_tgz
+    arch_raw="$(uname -m 2>/dev/null || echo aarch64)"
+    case "$arch_raw" in
+        aarch64|arm64) arch_tag="linux-arm64" ;;
+        armv7*|armv8*|arm*) arch_tag="linux-arm" ;;
+        x86_64|amd64) arch_tag="linux-amd64" ;;
+        i386|i686) arch_tag="linux-386" ;;
+        *)
+            echo "错误：暂不支持当前架构 ($arch_raw) 自动下载 ngrok，请运行 echo-bridge --config 切换回 Cloudflare 隧道。"
+            exit 1
+            ;;
+    esac
+    url="https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-${arch_tag}.tgz"
+    if [[ -n "${PREFIX:-}" && -d "$PREFIX/bin" && -w "$PREFIX/bin" ]]; then
+        target_dir="$PREFIX/bin"
+    else
+        target_dir="$SCRIPT_DIR/.bin"
+        mkdir -p "$target_dir"
+        export PATH="$target_dir:$PATH"
+    fi
+    tmp_tgz="$(mktemp "${TMPDIR:-/tmp}/ngrok.XXXXXX.tgz")"
+    echo "[1/4] 未检测到 ngrok，正在自动下载官方版（$arch_tag）…"
+    if curl -fsSL --connect-timeout 15 --max-time 120 "$url" -o "$tmp_tgz" && tar -xzf "$tmp_tgz" -C "$target_dir" ngrok; then
+        chmod +x "$target_dir/ngrok"
+        rm -f "$tmp_tgz"
+        echo "  ✓ ngrok 自动安装完成！"
+    else
+        rm -f "$tmp_tgz"
+        echo "✗ 自动下载 ngrok 失败，请检查网络或代理后重试（也可运行 echo-bridge --config 切换回 Cloudflare 隧道）。"
         exit 1
     fi
+}
+
+if [[ "$TUNNEL_MODE" == "ngrok" ]]; then
+    ensure_ngrok
     # Android Termux 没有 /etc/resolv.conf，Linux 版 ngrok 校验证书 CRL 会连 [::1]:53 失败，需要 proot 挂载 resolv.conf
     if [[ ! -f /etc/resolv.conf && -f "${PREFIX:-}/etc/resolv.conf" ]]; then
         ensure_pkg proot proot
