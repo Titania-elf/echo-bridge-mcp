@@ -6,3 +6,4 @@ node_modules/
 *.log
 .bin/
 .mcp-win.json
+.echo-canvas-state.json

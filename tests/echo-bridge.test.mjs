@@ -103,12 +103,12 @@ test('preset & theme structured tools read, update, and snapshot safely', async 
     assert.match(theme.custom_css, /#d4af72/);
 });
 
-test('MCP HTTP JSON-RPC exposes 26 (creator), 35 (dev), and 36 (full) tools', async () => {
+test('MCP HTTP JSON-RPC exposes 30 (creator), 39 (dev), and 40 (full) tools', async () => {
     const root = await makeFixture();
-    assert.equal(getTools({ mode: 'creator' }).length, 26);
-    assert.equal(getTools({ mode: 'dev' }).length, 35);
-    assert.equal(getTools({ mode: 'full' }).length, 36);
-    assert.equal(getTools({ allowShell: true }).length, 36);
+    assert.equal(getTools({ mode: 'creator' }).length, 30);
+    assert.equal(getTools({ mode: 'dev' }).length, 39);
+    assert.equal(getTools({ mode: 'full' }).length, 40);
+    assert.equal(getTools({ allowShell: true }).length, 40);
 
     const server = createMcpServer({ stRoot: root, secret: 'testsec', allowShell: false });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -121,7 +121,7 @@ test('MCP HTTP JSON-RPC exposes 26 (creator), 35 (dev), and 36 (full) tools', as
         });
         assert.equal(res.status, 200);
         const json = await res.json();
-        assert.equal(json.result.tools.length, 35);
+        assert.equal(json.result.tools.length, 39);
     } finally {
         server.close();
     }
@@ -253,4 +253,72 @@ test('worldbook update_entry works with both numeric and string uid', async () =
     });
     assert.equal(updStr.title, '旧城钟楼（已修）');
     assert.equal(updStr.mode, 'blue');
+});
+
+
+test('Echo Canvas bridge syncs OCs/skills and delivers AI-pushed prompts to app', async () => {
+    const root = await makeFixture();
+    const stateFile = path.join(root, '.test-canvas-state.json');
+    const server = createMcpServer({ stRoot: root, secret: 'csec', mode: 'creator', canvasStateFile: stateFile });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    const base = `http://127.0.0.1:${port}`;
+    try {
+        // 1. App syncs OCs & skills
+        const syncRes = await fetch(`${base}/canvas/csec/sync`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                ocs: [{ id: 'oc1', name: '陆望舒', corePrompt: '1boy, black hair', outfits: [{ id: 'o1', name: '常服', prompt: 'hanfu' }] }],
+                skills: [{ id: 'sk1', name: '光影写词', content: 'Always describe lighting clearly.' }],
+            }),
+        });
+        assert.equal(syncRes.status, 200);
+        const syncJson = await syncRes.json();
+        assert.equal(syncJson.ocsCount, 1);
+        assert.equal(syncJson.skillsCount, 1);
+
+        // 2. Web AI reads OCs & skills via MCP
+        const callMcp = async (name, args = {}) => {
+            const r = await fetch(`${base}/mcp/csec`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+            });
+            const j = await r.json();
+            return j.result.structuredContent;
+        };
+        const ocs = await callMcp('canvas_list_ocs', { query: '望舒' });
+        assert.equal(ocs.total, 1);
+        assert.equal(ocs.ocs[0].name, '陆望舒');
+
+        const skills = await callMcp('canvas_list_skills');
+        assert.equal(skills.total, 1);
+        assert.equal(skills.skills[0].name, '光影写词');
+
+        // 3. Web AI pushes prompt to Echo Canvas
+        const pushed = await callMcp('canvas_send_prompt', {
+            positive_prompt: 'rainy night, holding umbrella, cinematic lighting',
+            oc_name: '陆望舒',
+            outfit_name: '常服',
+            ratio: 'portrait',
+            auto_generate: true,
+        });
+        assert.equal(pushed.queued, true);
+        assert.equal(pushed.pendingCount, 1);
+
+        // 4. App polls & acknowledges
+        const pollJson = await (await fetch(`${base}/canvas/csec/poll`)).json();
+        assert.equal(pollJson.jobs.length, 1);
+        assert.equal(pollJson.jobs[0].ocName, '陆望舒');
+
+        const ackJson = await (await fetch(`${base}/canvas/csec/ack`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: [pollJson.jobs[0].id], status: 'started' }),
+        })).json();
+        assert.equal(ackJson.remaining, 0);
+    } finally {
+        server.close();
+    }
 });

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WORKSPACE_TOOLS, SHELL_TOOL, PRESET_THEME_TOOLS } from './tools-registry.mjs';
 import { CREATOR_TOOLS } from './creator-tools.mjs';
+import { CANVAS_TOOLS, CanvasBridgeStore } from './canvas-bridge.mjs';
 import {
     stWorkspaceTree,
     stCodeSearch,
@@ -62,6 +63,7 @@ const SERVER_INSTRUCTIONS = [
     'Use st_workspace_tree / st_code_search / st_batch_read / st_safe_patch / st_write_file / st_rollback_last / st_scoped_exec to inspect SillyTavern source code, build or edit third-party extensions, and verify JS syntax.',
     'Use dedicated structured tools for Presets (list_presets / read_preset / update_preset_prompt), Themes (list_themes / read_theme_css / update_theme_css), Worldbooks (list_worldbooks / get_worldbook_tree / ...), and PNG Character Cards (list_characters / read_character / ...).',
     'Every write creates an automatic recovery snapshot inside .echo-snapshots/; use st_rollback_last if an edit needs to be reverted.',
+    'Use canvas_list_ocs / canvas_list_skills / canvas_send_prompt / canvas_get_status to read the user\'s Echo Canvas (回声绘境) OC prompts & skills and push generated prompts straight to their drawing app.',
     'Sensitive files such as secrets.json and .env are blocked by the built-in security guard.',
 ].join(' ');
 
@@ -87,6 +89,7 @@ export function getTools({ mode = 'dev', allowShell = false } = {}) {
         ...(resolved === 'full' ? [SHELL_TOOL] : []),
         ...PRESET_THEME_TOOLS,
         ...CREATOR_TOOLS,
+        ...CANVAS_TOOLS,
     ];
 }
 
@@ -141,6 +144,12 @@ export async function executeTool(ctx, name, args = {}) {
         case 'manage_character_regex': return manageCharacterRegex(charactersDir, args);
         case 'manage_character_scripts': return manageCharacterScripts(charactersDir, args);
 
+        // Echo Canvas (回声绘境) Bridge
+        case 'canvas_list_ocs': return ctx.canvasStore.listOcs(args.query || '');
+        case 'canvas_list_skills': return ctx.canvasStore.listSkills(args.query || '');
+        case 'canvas_send_prompt': return ctx.canvasStore.enqueuePrompt(args);
+        case 'canvas_get_status': return ctx.canvasStore.getStatus();
+
         default:
             throw new Error(`未知工具：${name}`);
     }
@@ -182,10 +191,11 @@ function timingSafeMatch(a, b) {
     return crypto.timingSafeEqual(bufA, bufB);
 }
 
-export function createMcpServer({ stRoot, userHandle = 'default-user', worldsDir = '', charactersDir = '', secret = '', mode = 'dev', allowShell = false }) {
+export function createMcpServer({ stRoot, userHandle = 'default-user', worldsDir = '', charactersDir = '', secret = '', mode = 'dev', allowShell = false, canvasStateFile = '' }) {
     const resolvedMode = normalizeMode(mode, allowShell);
     const dirs = resolveStUserDirs(stRoot, userHandle, { worldsDir, charactersDir });
-    const ctx = { ...dirs, mode: resolvedMode, allowShell: resolvedMode === 'full' };
+    const canvasStore = new CanvasBridgeStore(canvasStateFile || path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), '.echo-canvas-state.json'));
+    const ctx = { ...dirs, mode: resolvedMode, allowShell: resolvedMode === 'full', canvasStore };
     const tools = getTools({ mode: resolvedMode });
     const sessions = new Set();
 
@@ -249,7 +259,7 @@ export function createMcpServer({ stRoot, userHandle = 'default-user', worldsDir
             res.writeHead(204, {
                 'Access-Control-Allow-Origin': '*',
                 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-                'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Authorization',
+                'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Authorization, ngrok-skip-browser-warning',
                 'Access-Control-Expose-Headers': 'Mcp-Session-Id',
             });
             res.end();
@@ -258,6 +268,31 @@ export function createMcpServer({ stRoot, userHandle = 'default-user', worldsDir
 
         if (req.method === 'GET' && pathname === '/health') {
             sendJson(res, 200, { ok: true, server: 'echo-bridge-mcp', version: '1.0.0', mode: ctx.mode, tools: tools.length, allowShell: ctx.allowShell });
+            return;
+        }
+
+        const canvasBase = secret ? `/canvas/${secret}` : '/canvas';
+        if (pathname.startsWith(`${canvasBase}/`) || pathname === canvasBase) {
+            const sub = pathname.slice(canvasBase.length);
+            if (req.method === 'GET' && sub === '/poll') {
+                sendJson(res, 200, await canvasStore.pollFromApp());
+                return;
+            }
+            if (req.method === 'POST' && (sub === '/sync' || sub === '/ack')) {
+                let bodyObj;
+                try {
+                    bodyObj = JSON.parse(await readBody(req));
+                } catch {
+                    sendJson(res, 400, { error: 'Invalid JSON' });
+                    return;
+                }
+                const out = sub === '/sync'
+                    ? await canvasStore.syncFromApp(bodyObj)
+                    : await canvasStore.ackFromApp(bodyObj);
+                sendJson(res, 200, out);
+                return;
+            }
+            sendJson(res, 404, { error: 'Not Found' });
             return;
         }
 
