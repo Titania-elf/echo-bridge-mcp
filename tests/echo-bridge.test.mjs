@@ -322,3 +322,28 @@ test('Echo Canvas bridge syncs OCs/skills and delivers AI-pushed prompts to app'
         server.close();
     }
 });
+
+
+test('Canvas power endpoint reports status and rejects invalid actions', async () => {
+    const root = await makeFixture();
+    const server = createMcpServer({ stRoot: root, secret: 'psec', mode: 'creator' });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    const base = `http://127.0.0.1:${port}`;
+    try {
+        const st = await (await fetch(`${base}/canvas/psec/power`)).json();
+        assert.equal(st.ok, true);
+        assert.equal(typeof st.supported, 'boolean');
+
+        const bad = await fetch(`${base}/canvas/psec/power`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'unknown_action' }),
+        });
+        assert.equal(bad.status, 400);
+        const badJson = await bad.json();
+        assert.equal(badJson.ok, false);
+    } finally {
+        server.close();
+    }
+});

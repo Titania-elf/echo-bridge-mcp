@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { WORKSPACE_TOOLS, SHELL_TOOL, PRESET_THEME_TOOLS } from './tools-registry.mjs';
 import { CREATOR_TOOLS } from './creator-tools.mjs';
 import { CANVAS_TOOLS, CanvasBridgeStore } from './canvas-bridge.mjs';
+import { getPowerStatus, executePowerAction } from './power-control.mjs';
 import {
     stWorkspaceTree,
     stCodeSearch,
@@ -276,6 +277,26 @@ export function createMcpServer({ stRoot, userHandle = 'default-user', worldsDir
             const sub = pathname.slice(canvasBase.length);
             if (req.method === 'GET' && sub === '/poll') {
                 sendJson(res, 200, await canvasStore.pollFromApp());
+                return;
+            }
+            if (req.method === 'GET' && sub === '/power') {
+                sendJson(res, 200, getPowerStatus());
+                return;
+            }
+            if (req.method === 'POST' && sub === '/power') {
+                let bodyObj;
+                try {
+                    bodyObj = JSON.parse(await readBody(req));
+                } catch {
+                    sendJson(res, 400, { ok: false, error: 'Invalid JSON' });
+                    return;
+                }
+                try {
+                    const out = await executePowerAction(bodyObj || {});
+                    sendJson(res, out.ok === false ? 400 : 200, out);
+                } catch (err) {
+                    sendJson(res, 400, { ok: false, error: String(err?.message || '操作失败') });
+                }
                 return;
             }
             if (req.method === 'POST' && (sub === '/sync' || sub === '/ack')) {
