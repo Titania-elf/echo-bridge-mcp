@@ -96,6 +96,7 @@ do_self_update() {
         echo "错误：未检测到 git，请先运行 pkg install -y git。"
         return 1
     fi
+    git -C "$SCRIPT_DIR" config core.fileMode false 2>/dev/null || true
     if git -C "$SCRIPT_DIR" pull --ff-only; then
         chmod +x "$SCRIPT_DIR/start-termux.sh" 2>/dev/null || true
         echo "✓ 更新完成！"
